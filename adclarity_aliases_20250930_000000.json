@@ -1,0 +1,9 @@
+{
+  "cereal": ["breakfast cereal", "grain cereal"],
+  "sports & energy supplements": ["sports supplements", "energy supplements"],
+  "smartphones": ["mobile phones", "cell phones", "smart phone"],
+  "coffee makers": ["coffee machine", "espresso machine"],
+  "video games": ["gaming", "console games"],
+  "car insurance": ["auto insurance", "vehicle insurance"],
+  "beer": ["lager", "ale"]
+}

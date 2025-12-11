@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cheyenne Hawkings - Data Science Portfolio Summary</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary-color: #007BFF;
+            --secondary-color: #28a745;
+            --text-color: #343a40;
+            --background-color: #f8f9fa;
+            --card-background: #ffffff;
+            --shadow-light: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 40px auto;
+            padding: 0 20px;
+        }
+
+        /* Header Section */
+        header {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 40px 0;
+            text-align: center;
+            box-shadow: var(--shadow-light);
+        }
+
+        header h1 {
+            margin: 0 0 5px 0;
+            font-weight: 700;
+        }
+
+        header p {
+            font-weight: 300;
+            font-size: 1.2em;
+        }
+
+        /* Summary & Skills */
+        .summary-section {
+            background: var(--card-background);
+            padding: 30px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+            box-shadow: var(--shadow-light);
+        }
+
+        .summary-section h2 {
+            color: var(--primary-color);
+            border-bottom: 2px solid #ccc;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+            font-weight: 400;
+        }
+
+        .skills-list {
+            list-style: none;
+            padding: 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .skills-list li {
+            background-color: var(--secondary-color);
+            color: white;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            font-weight: 400;
+        }
+
+        /* Project Cards */
+        .projects-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 30px;
+        }
+
+        .project-card {
+            background: var(--card-background);
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: var(--shadow-light);
+            border-left: 5px solid var(--primary-color);
+        }
+
+        .project-card h3 {
+            color: var(--primary-color);
+            margin-top: 0;
+            font-weight: 700;
+        }
+
+        .project-card ul {
+            padding-left: 20px;
+            margin-top: 15px;
+        }
+
+        .project-card ul li {
+            margin-bottom: 10px;
+        }
+
+        .project-tag {
+            background-color: #6c757d;
+            color: white;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 0.8em;
+            margin-right: 5px;
+            display: inline-block;
+        }
+
+        /* Responsive adjustments */
+        @media (min-width: 768px) {
+            .projects-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="container">
+            <h1>Cheyenne Hawkings</h1>
+            <p>Data Science Intern | Specializing in LLM Engineering and Quantitative Analysis</p>
+        </div>
+    </header>
+
+    <div class="container">
+
+        <section class="summary-section">
+            <h2>Professional Summary</h2>
+            <p>
+                A high-impact Data Science Intern with four months of experience executing full-lifecycle projects, from analyzing a **14M+ row dataset** to building a production-ready **multimodal LLM classification engine**. Proven ability to drive measurable insights through rigorous statistical testing and develop robust, scalable machine learning solutions.
+            </p>
+            <p>
+                **Core Technical Stack:**
+            </p>
+            <ul class="skills-list">
+                <li>Python (Pandas, NumPy)</li>
+                <li>Statistical Modeling (ANOVA, Hypothesis Testing)</li>
+                <li>LLMs (GPT-5-Mini)</li>
+                <li>Multimodal Processing (FFmpeg, Whisper)</li>
+                <li>SQL</li>
+                <li>ML Engineering</li>
+                <li>AdTech Metrics</li>
+            </ul>
+        </section>
+
+        <section class="projects-grid">
+
+            <div class="project-card">
+                <h3>Multimodal LLM Classification Engine</h3>
+                <p>
+                    <span class="project-tag">ML Engineering</span>
+                    <span class="project-tag">Python</span>
+                    <span class="project-tag">LLMs</span>
+                </p>
+                <p>
+                    **Challenge:** Automate the highly granular classification of advertising creatives (including video) into product categories, requiring robust handling of text, audio, and visual data.
+                </p>
+                <ul>
+                    <li>Designed and implemented the two-stage **Zappi Categorization Engine**, achieving high precision in subcategory assignment using a cascading LLM approach.</li>
+                    <li>Engineered $\mathbf{multimodal}$ data integration by leveraging $\mathbf{FFmpeg}$ for video frame extraction and $\mathbf{Whisper}$ for $\mathbf{audio}$ $\mathbf{transcription}$, enhancing the model’s context for classification.</li>
+                    <li>Ensured $\mathbf{production}$ $\mathbf{readiness}$ with robust features, including exponential backoff for $\mathbf{API}$ $\mathbf{calls}$ and strict $\mathbf{sanitization}$ to manage complex input types like $\mathbf{pd.NA}$ and $\mathbf{np.nan}$.</li>
+                    <li>Incorporated $\mathbf{heuristic}$ $\mathbf{matching}$ and $\mathbf{fuzzy}$ $\mathbf{scoring}$ to clean model outputs and resolve $\mathbf{ambiguity}$ between candidate categories.</li>
+                </ul>
+            </div>
+
+            <div class="project-card">
+                <h3>Ad Performance and ROI Volatility Analysis</h3>
+                <p>
+                    <span class="project-tag">Quantitative Analysis</span>
+                    <span class="project-tag">Statistical Inference</span>
+                    <span class="project-tag">Big Data (14M+ Rows)</span>
+                </p>
+                <p>
+                    **Challenge:** Validate the utility of large-scale ad performance metrics ($\mathbf{Impressions}$, $\mathbf{Spend}$) across major publishers and derive actionable insights from complex data distributions.
+                </p>
+                <ul>
+                    <li>Conducted $\mathbf{Exploratory}$ $\mathbf{Data}$ $\mathbf{Analysis}$ ($\mathbf{EDA}$) on a dataset of over $\mathbf{14}$ $\mathbf{million}$ $\mathbf{rows}$ to assess data quality and distributional bias.</li>
+                    <li>Used $\mathbf{ANOVA}$ and $\mathbf{Levene's}$ $\mathbf{Test}$ to statistically confirm $\mathbf{significant}$ $\mathbf{differences}$ ($\mathbf{p} < 0.05$) in $\mathbf{ROI}$ $\mathbf{mean}$ and $\mathbf{volatility}$ between YouTube and social media platforms.</li>
+                    <li>Discovered that ad factors like $\mathbf{video}$ $\mathbf{position}$ and $\mathbf{advertiser}$ $\mathbf{category}$ had a $\mathbf{medium}$ $\mathbf{effect}$ on estimated $\mathbf{CPI}$ ($\mathbf{Cost}$ $\mathbf{Per}$ $\mathbf{Impression}$) but a $\mathbf{small}$ $\mathbf{effect}$ on raw impressions, providing critical insights into the underlying $\mathbf{CPM}$ $\mathbf{estimation}$ models.</li>
+                    <li>Automated $\mathbf{two}$-$\mathbf{factor}$ $\mathbf{relationship}$ $\mathbftesting$ to efficiently narrow down insignificant factors, driving focus toward core business drivers.</li>
+                </ul>
+            </div>
+
+        </section>
+    </div>
+
+</body>
+</html>

@@ -1,0 +1,275 @@
+import pandas as pd
+import numpy as np
+import os
+import logging
+import subprocess
+import time
+from tqdm import tqdm
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import Tuple, List, Optional, Dict
+from urllib3 import PoolManager
+from urllib3.util.retry import Retry
+
+# --- Import your provided class and exception ---
+import gc
+import torch
+import whisper
+from collections import defaultdict
+from typing import Optional, Dict, Any
+import sys
+sys.path.append('/Users/cheyennehawkings/Documents/GitHub/brainbox')
+from brainbox.models.audio_language_detection import AudioLanguageDetector, AudioLanguageDetectionError
+
+# NOTE: For this script to run, you must save your provided AudioLanguageDetector 
+# class and all its methods into a separate file named 'audio_detector_module.py'
+# and then import it like this:
+# from audio_detector_module import AudioLanguageDetector, AudioLanguageDetectionError
+
+# Since I cannot write to another file, I'll define the class here for a runnable example.
+# -------------------------------------------------------------------------------------
+# PASTE YOUR PROVIDED AudioLanguageDetector CLASS DEFINITION HERE
+# (Assuming you put the provided class in a file named 'audio_detector_module.py')
+# -------------------------------------------------------------------------------------
+
+# Configuration
+INPUT_CSV_PATH = "/Users/cheyennehawkings/Documents/final_dataframe_forsampling.csv"
+OUTPUT_CSV_PATH = "/Users/cheyennehawkings/Documents/ads_with_audio_language.csv"
+AUDIO_COLUMN = "URL" # Column containing the video/audio link
+REQUIRED_SAMPLE_RATE = 16000 # Must match the detector's requirement
+
+# Set up logging
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    handler = logging.StreamHandler()
+    formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
+    handler.setFormatter(formatter)
+    logger.addHandler(handler)
+
+
+# Create a global connection pool
+http = PoolManager(
+    retries=Retry(
+        total=3,
+        backoff_factor=0.1,
+        status_forcelist=[500, 502, 503, 504]
+    ),
+    timeout=10.0
+)
+
+def check_video_has_audio(url: str) -> bool:
+    """Check if a video file has an audio stream using ffprobe."""
+    try:
+        cmd = [
+            "ffprobe",
+            "-v", "error",
+            "-select_streams", "a",  # Select audio streams
+            "-show_entries", "stream=codec_type",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            "-timeout", "10000000",  # 10 seconds in microseconds
+            url
+        ]
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        return 'audio' in result.stdout
+    except subprocess.TimeoutExpired:
+        logger.warning(f"Timeout checking audio stream for {url}")
+        return False
+    except Exception as e:
+        logger.warning(f"Error checking audio stream for {url}: {e}")
+        return False
+
+# Helper function to download and decode audio using ffmpeg directly
+def fetch_and_decode_audio(url: str, max_retries: int = 3) -> Optional[np.ndarray]:
+    """Downloads and decodes the audio track using FFmpeg directly."""
+    for attempt in range(max_retries):
+        try:
+            if attempt > 0:
+                logger.info(f"Retry attempt {attempt} for {url}")
+                time.sleep(attempt * 2)  # Exponential backoff
+            
+            if not check_video_has_audio(url):
+                logger.warning(f"No audio stream found in {url}")
+                return None
+            
+            # Use ffmpeg to extract audio directly with timeouts
+            cmd = [
+                "ffmpeg",
+                "-nostdin",
+                "-timeout", "10000000",  # 10 seconds connection timeout
+                "-i", url,
+                "-vn",  # Skip video
+                "-t", "300",  # Limit to 5 minutes
+                "-acodec", "pcm_f32le",  # Output as 32-bit float
+                "-ac", "1",  # Mono
+                "-ar", str(REQUIRED_SAMPLE_RATE),
+                "-f", "f32le",
+                "pipe:1"
+            ]
+            
+            process = subprocess.run(cmd, capture_output=True, check=True, timeout=30)
+            
+            # Convert raw bytes to numpy array
+            audio_array = np.frombuffer(process.stdout, dtype=np.float32)
+            
+            if len(audio_array) == 0:
+                logger.warning(f"Extracted audio is empty for {url}")
+                return None
+            
+            # Free memory explicitly
+            process.stdout = None
+            process.stderr = None
+            
+            return audio_array
+            
+        except subprocess.TimeoutExpired:
+            if attempt == max_retries - 1:
+                logger.error(f"Timeout processing {url} after {max_retries} attempts")
+                return None
+        except subprocess.CalledProcessError as e:
+            error_msg = e.stderr.decode() if e.stderr else str(e)
+            if attempt == max_retries - 1:
+                logger.error(f"FFmpeg error processing {url}: {error_msg}")
+                return None
+        except Exception as e:
+            if attempt == max_retries - 1:
+                logger.error(f"Unexpected error processing {url}: {e}")
+                return None
+    
+    return None
+
+
+def process_chunk(chunk_data: Tuple[pd.DataFrame, AudioLanguageDetector]) -> Dict:
+    """Process a chunk of URLs and return their language detection results."""
+    df_chunk, detector = chunk_data
+    results = {}
+    
+    for index, row in df_chunk.iterrows():
+        url = row[AUDIO_COLUMN]
+        result = {
+            'language': np.nan,
+            'confidence': np.nan
+        }
+        
+        # Step 1: Fetch and Decode Audio
+        audio_array = fetch_and_decode_audio(url)
+        
+        if audio_array is None or audio_array.size == 0:
+            logger.warning(f"Skipping row {index}: Could not decode audio or file was empty.")
+            results[index] = result
+            continue
+            
+        try:
+            # Ensure we have enough audio data (at least 1 second)
+            min_samples = REQUIRED_SAMPLE_RATE
+            if len(audio_array) < min_samples:
+                logger.warning(f"Audio too short for row {index}")
+                results[index] = result
+                continue
+            
+            # Process first 30 seconds max
+            max_samples = 30 * REQUIRED_SAMPLE_RATE
+            if len(audio_array) > max_samples:
+                audio_array = audio_array[:max_samples]
+            
+            # Normalize audio before detection
+            max_val = np.abs(audio_array).max()
+            if max_val > 1.0:
+                audio_array = audio_array / max_val
+            
+            # Run detection
+            language, confidence = detector.detect_language(
+                audio_array, 
+                REQUIRED_SAMPLE_RATE,
+                num_samples=1
+            )
+            
+            result['language'] = language
+            result['confidence'] = confidence
+            
+        except Exception as e:
+            logger.error(f"Error processing row {index}: {e}")
+            result['language'] = 'Error'
+            result['confidence'] = 0.0
+        
+        results[index] = result
+        
+    return results
+
+def run_audio_detection():
+    """Main function to orchestrate the language detection workflow."""
+    
+    if not os.path.exists(INPUT_CSV_PATH):
+        logger.error(f"Input file not found at: {INPUT_CSV_PATH}")
+        return
+        
+    try:
+        df = pd.read_csv(INPUT_CSV_PATH)
+        logger.info(f"Loaded {len(df)} ads from {INPUT_CSV_PATH}")
+    except Exception as e:
+        logger.error(f"Failed to read CSV: {e}")
+        return
+
+    # Initialize result columns
+    df['Detected_Audio_Language'] = np.nan
+    df['Language_Confidence'] = np.nan
+
+    # --- Parallel Processing Setup ---
+    num_workers = min(os.cpu_count() or 4, 6)  # Balance between speed and resource usage
+    chunk_size = 5  # Even smaller chunks for better progress tracking
+    
+    # Clear any existing GPU memory
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    
+    logger.info(f"Initializing parallel processing with {num_workers} workers and chunk size of {chunk_size}")
+    
+    # Calculate number of chunks needed
+    num_chunks = (len(df) + chunk_size - 1) // chunk_size
+    chunks = np.array_split(df, num_chunks)
+    logger.info(f"Split {len(df)} rows into {len(chunks)} chunks of ~{chunk_size} rows each")
+    
+    # Create a detector for each worker (reuse detectors across chunks)
+    detectors = [AudioLanguageDetector(model_name="tiny") for _ in range(num_workers)]
+    logger.info(f"Created {len(detectors)} worker threads")
+    for detector in detectors:
+        detector.load_model()
+    
+    # Create work items (chunks distributed across detectors)
+    work_items = []
+    for i, chunk in enumerate(chunks):
+        detector = detectors[i % num_workers]  # Distribute chunks across detectors
+        work_items.append((chunk, detector))
+    
+    logger.info(f"Processing {len(work_items)} chunks using {num_workers} workers")
+    
+    # Process chunks in parallel
+    with ThreadPoolExecutor(max_workers=num_workers) as executor:
+        futures = [executor.submit(process_chunk, item) for item in work_items]
+        
+        # Process results as they complete
+        for future in tqdm(as_completed(futures), total=len(futures), desc="Processing Chunks"):
+            chunk_results = future.result()
+            
+            # Update DataFrame with results
+            for index, result in chunk_results.items():
+                df.at[index, 'Detected_Audio_Language'] = result['language']
+                df.at[index, 'Language_Confidence'] = result['confidence']
+    
+    # --- Cleanup ---
+    for detector in detectors:
+        detector.unload_model()
+    
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    
+    # Save results
+    df.to_csv(OUTPUT_CSV_PATH, index=False)
+    logger.info(f"Processing complete. Results saved to {OUTPUT_CSV_PATH}")
+if __name__ == '__main__':
+    # NOTE: You MUST have the AudioLanguageDetector class defined in a separate file or included above.
+    # I have placed a placeholder above, but in a real environment, you need to import it.
+    
+    # If the class is not defined, this will fail. For now, assume it's imported correctly.
+    # To run this code, you will need to paste the class definition into a file 
+    # named 'audio_detector_module.py' and uncomment the original import line.
+    run_audio_detection()
